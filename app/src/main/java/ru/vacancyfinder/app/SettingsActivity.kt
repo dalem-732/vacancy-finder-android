@@ -58,7 +58,7 @@ class SettingsActivity : Activity() {
     private lateinit var logSize: TextView
     private val sourceSwitches = LinkedHashMap<String, Switch>()
     private lateinit var keywords: EditText
-    private lateinit var tgChannels: EditText
+    private lateinit var tgButton: Button
     private lateinit var unknownExp: Switch
     private val sectionViews = mutableListOf<SectionViews>()
     private val sectionHeaders = mutableListOf<View>()
@@ -103,6 +103,7 @@ class SettingsActivity : Activity() {
         super.onResume()
         if (AppTheme.isDark(this) != appliedDark) { recreate(); return }
         updateLogSize()
+        if (::tgButton.isInitialized) tgButton.text = tgButtonText(store.config)
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean { AppTheme.addToggle(this, menu); return true }
@@ -155,7 +156,8 @@ class SettingsActivity : Activity() {
         }
         keywords = field("Ключевые слова для Habr, GeekJob, Труд всем, rabota.ru, SuperJob (по одному в строке; пусто — слова из запросов разделов)", c.keywords.joinToString("\n"), lines = 8)
         hint("На этих сайтах нет синтаксиса OR, поэтому ищем по простым словам, а раздел определяется по названию вакансии — по тем же правилам, что и для hh.ru.")
-        tgChannels = field("Telegram-каналы (по одному в строке: имя, @имя или ссылка t.me)", c.tgChannels.joinToString("\n"), lines = 8)
+        tgButton = button(tgButtonText(store.config)) { startActivity(Intent(this, TgChannelsActivity::class.java)) }.apply { isAllCaps = false }
+        hint("Список каналов, выключатели, проверка каналов и подборка для старта. Изменения на экране каналов сохраняются сразу.")
         unknownExp = Switch(this).apply {
             text = "Если сайт не указал опыт — считать «1–3 года»"; isChecked = c.unknownExperience; isSaveEnabled = false; setPadding(0, dp(10), 0, 0)
             form.addView(this)
@@ -278,7 +280,9 @@ class SettingsActivity : Activity() {
             includeRemote = remote.isChecked,
             sources = sourceSwitches.filterValues { it.isChecked }.keys.toList(),
             keywords = lines(keywords),
-            tgChannels = lines(tgChannels).map { AppConfig.normalizeChannel(it) }.filter { it.isNotEmpty() }.distinct(),
+            // Каналы правятся на отдельном экране и сохраняются там сразу — берём актуальный список из хранилища.
+            tgChannels = store.config.tgChannels,
+            tgChannelInfo = store.config.tgChannelInfo,
             unknownExperience = unknownExp.isChecked,
             excludedEmployers = lines(employers), excludeTitleWords = lines(excludeWords), includeTitleWords = lines(includeWords),
             sections = sectionViews.map { v ->
@@ -514,6 +518,16 @@ class SettingsActivity : Activity() {
 
     private fun shareLog() {
         try { startActivity(Logs.shareIntent(this)) } catch (e: Exception) { toast("Не удалось отправить лог: ${e.message}") }
+    }
+
+    private fun tgButtonText(c: AppConfig): String {
+        val all = c.tgChannelList()
+        val on = all.count { it.enabled }
+        return when {
+            all.isEmpty() -> "Telegram-каналы: нет"
+            on == all.size -> "Telegram-каналы: ${all.size}"
+            else -> "Telegram-каналы: ${all.size} (включено $on)"
+        }
     }
 
     companion object {

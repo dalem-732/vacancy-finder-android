@@ -51,6 +51,8 @@ data class SearchOutcome(
     val networkSkipped: Int = 0,
     /** Сводка по источникам: «Habr Career: найдено 4 (запросов 30)» или причина пропуска. */
     val sourceNotes: List<String> = emptyList(),
+    /** 1.3: итог поиска по каждому Telegram-каналу (ключ — имя канала в нижнем регистре). */
+    val tgChannelStats: Map<String, TgSearchStat> = emptyMap(),
 )
 
 /** Ошибки «до сайта не достучаться» (а не разовый сбой): нет маршрута, DNS, отказ в соединении (в т.ч. блокировка). */

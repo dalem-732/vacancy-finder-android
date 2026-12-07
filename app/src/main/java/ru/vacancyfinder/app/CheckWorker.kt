@@ -33,6 +33,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
             // Неудачная фоновая проверка (блок/CAPTCHA) не затирает прошлую подборку.
             if (outcome.items.isEmpty() && outcome.warning != null) return Result.success()
             store.saveResults(outcome)
+            store.recordTgSearch(outcome)
             store.addSeen(outcome.items.map { it.id })
             val fresh = outcome.items.filter { it.isNew }
             if (fresh.isNotEmpty()) Notifier.notifyNew(applicationContext, fresh)

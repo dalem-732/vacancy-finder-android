@@ -63,6 +63,12 @@ class MultiSearch(
         val found = LinkedHashMap<String, FoundVacancy>()
         val dups = HashMap<String, String>()
         val notes = mutableListOf<String>()
+        val tgStats = LinkedHashMap<String, TgSearchStat>()
+        fun tgStat(req: SourceRequest, src: Source, status: String, found: Int = 0, lastPost: String = "") {
+            val ch = req.extra["channel"] ?: return
+            if (src.id != "telegram") return
+            tgStats[ch.lowercase()] = TgSearchStat(found, status, start.toString(), lastPost)
+        }
         val problems = mutableListOf<String>()
         var netSkipped = 0
         var stopped = false
@@ -108,25 +114,27 @@ class MultiSearch(
                 val body = try {
                     fetch(src, req)
                 } catch (e: NetworkSkip) {
-                    done++; netSkipped++; log?.log("Пропущен запрос ${src.title} ${req.label}: ${e.message}"); continue
+                    done++; netSkipped++; tgStat(req, src, TgSearchStat.ERROR); log?.log("Пропущен запрос ${src.title} ${req.label}: ${e.message}"); continue
                 } catch (e: RequestSkip) {
-                    done++; reqSkipped++; log?.log("${src.title} ${req.label}: ${e.message}"); continue
+                    done++; reqSkipped++; tgStat(req, src, TgSearchStat.NOT_FOUND); log?.log("${src.title} ${req.label}: ${e.message}"); continue
                 } catch (e: SourceBlocked) {
-                    done++; blocked = e.message; break
+                    done++; blocked = e.message; tgStat(req, src, TgSearchStat.ERROR); break
                 } catch (e: SourceUnreachable) {
-                    done++; blocked = e.message; break
+                    done++; blocked = e.message; tgStat(req, src, TgSearchStat.UNREACHABLE); break
                 } finally { srcReq++ }
+                val foundBefore = srcFound
                 done++
                 try {
                     for (v in src.parse(body, req, config, start)) consider(v, src, seen, onlyNew, start, cutoff, found, dups)?.let { srcFound++ }
+                    if (src.id == "telegram") tgStat(req, src, TgSearchStat.OK, srcFound - foundBefore, TgChannels.parsePage(body).lastPostAt)
                     if (followed < src.maxFollowUps) {
                         val more = src.followUps(body, req, config).filter { followSeen.add(it.url) }.take(src.maxFollowUps - followed)
                         followed += more.size; otherLeft += more.size; queue.addAll(more)
                     }
                 } catch (e: RequestSkip) {
-                    reqSkipped++; log?.log("${src.title} ${req.label}: ${e.message}")
+                    reqSkipped++; tgStat(req, src, TgSearchStat.NOT_FOUND); log?.log("${src.title} ${req.label}: ${e.message}")
                 } catch (e: SourceBlocked) {
-                    blocked = e.message; break
+                    blocked = e.message; tgStat(req, src, TgSearchStat.ERROR); break
                 } catch (e: Exception) {
                     log?.error("${src.title}: разбор ответа", e)
                     blocked = "${src.title}: не удалось разобрать ответ (${e.javaClass.simpleName}) — источник пропущен."; break
@@ -146,7 +154,7 @@ class MultiSearch(
         progress(done, done, "Готово")
         val items = found.values.sortedByDescending { it.publishedAt }
         log?.log("Итог: найдено ${items.size}, новых ${items.count { it.isNew }}, запросов $requests. " + notes.joinToString("; "))
-        return SearchOutcome(items, warning, start, requests, netSkipped, notes)
+        return SearchOutcome(items, warning, start, requests, netSkipped, notes, tgStats)
     }
 
     private fun consider(

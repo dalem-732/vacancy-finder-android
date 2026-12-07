@@ -62,6 +62,7 @@ class ScreenshotTest {
         Assume.assumeTrue(dir != null); prepare(false)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         snap(a.window.decorView, "03-settings-sources.png", scrollTo = 700)
+        snap(a.window.decorView, "08-settings-tg-button.png", scrollTo = 2400)
     }
 
     @Test fun updateDialog() {
@@ -84,5 +85,70 @@ class ScreenshotTest {
         dv.layout(0, 0, dw, dv.measuredHeight)
         canvas.save(); canvas.translate(60f, ((h - dv.measuredHeight) / 2).toFloat()); dv.draw(canvas); canvas.restore()
         File(dir, "04-update-dialog.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    // ------------------------------------------------------------ 1.3: Telegram-каналы
+    private fun seedChannels() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = Store(ctx)
+        store.darkTheme = false
+        val list = listOf(
+            TgChannel("jobforjunior", title = "Job for Junior", lastPostAt = "2026-12-07T18:54:58+00:00", check = TgChannel.CHECK_OK),
+            TgChannel("young_june", title = "Young & Junior - вакансии IT", lastPostAt = "2026-12-07T11:01:44+00:00", check = TgChannel.CHECK_OK),
+            TgChannel("forpython", title = "Job for Python", enabled = false, lastPostAt = "2026-12-07T19:04:58+00:00", check = TgChannel.CHECK_OK),
+            TgChannel("fordevops", title = "Job for Sysadmin & DevOps", lastPostAt = "2026-11-10T09:31:57+00:00", check = TgChannel.CHECK_UNVERIFIED),
+            TgChannel("remoteit", title = "Remote IT (Inflow)", lastPostAt = "2026-08-20T14:15:37+00:00", check = TgChannel.CHECK_OK),
+            TgChannel("young_intern", title = "Young Стажёр - стажировки ИТ", check = TgChannel.CHECK_NOT_FOUND),
+        )
+        store.config = AppConfig(sections = listOf(Section("Разработка", "development", listOf("junior"), listOf("noExperience"))),
+            sources = listOf("hh", "telegram")).withTgChannels(list)
+        store.tgSearchStats = mapOf(
+            "jobforjunior" to TgSearchStat(5, TgSearchStat.OK, "2026-12-08T10:00:00+03:00"),
+            "young_june" to TgSearchStat(3, TgSearchStat.OK, "2026-12-08T10:00:00+03:00"),
+            "remoteit" to TgSearchStat(0, TgSearchStat.OK, "2026-12-08T10:00:00+03:00"),
+            "young_intern" to TgSearchStat(0, TgSearchStat.NOT_FOUND, "2026-12-08T10:00:00+03:00"),
+        )
+        val avatars = File(ctx.filesDir, "tg_avatars").apply { mkdirs() }
+        System.getenv("SHOTS_AVATARS")?.let { src ->
+            File(src).listFiles()?.forEach { it.copyTo(File(avatars, it.name), overwrite = true) }
+        }
+    }
+
+    private fun snapDialog(a: android.app.Activity, dlg: android.app.AlertDialog, name: String) {
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val w = 1080; val h = 2340
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val root = a.window.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, h); root.draw(canvas)
+        canvas.drawColor(0x99000000.toInt())
+        val dv = dlg.window!!.decorView
+        val dw = w - 80
+        dv.measure(View.MeasureSpec.makeMeasureSpec(dw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
+        dv.layout(0, 0, dw, dv.measuredHeight)
+        canvas.save(); canvas.translate(40f, ((h - dv.measuredHeight) / 2).toFloat()); dv.draw(canvas); canvas.restore()
+        File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun tgChannelList() {
+        Assume.assumeTrue(dir != null); seedChannels()
+        val a = Robolectric.buildActivity(TgChannelsActivity::class.java).setup().get()
+        snap(a.window.decorView, "05-tg-channels.png")
+    }
+
+    @Test fun tgAddDialogVerified() {
+        Assume.assumeTrue(dir != null); seedChannels()
+        val a = Robolectric.buildActivity(TgChannelsActivity::class.java).setup().get()
+        val dlg = a.showAddDialogForTest("back_rabota",
+            "✓ Добавлен: «BackEnd Работа вакансии» (@back_rabota), последний пост 07.12.2026.")
+        snapDialog(a, dlg, "06-tg-add-verified.png")
+    }
+
+    @Test fun tgStarterPreview() {
+        Assume.assumeTrue(dir != null); seedChannels()
+        val a = Robolectric.buildActivity(TgChannelsActivity::class.java).setup().get()
+        val dlg = a.showStarterDialogForTest()
+        snapDialog(a, dlg, "07-tg-starter.png")
     }
 }

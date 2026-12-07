@@ -412,7 +412,8 @@ class SuperJobSource : Source("superjob") {
 // ---------------------------------------------------------------- Telegram
 class TelegramSource : Source("telegram") {
     override val unreachableNote get() = "Telegram недоступен без VPN — включите VPN и повторите (остальные каналы не опрашивались)."
-    override fun requests(c: AppConfig, now: OffsetDateTime) = c.tgChannels.map { ch ->
+    /** Только включённые каналы (выключенные остаются в списке, но не опрашиваются). */
+    override fun requests(c: AppConfig, now: OffsetDateTime) = c.enabledTgChannels().map { ch ->
         SourceRequest("https://t.me/s/$ch", "@$ch", mapOf("channel" to ch))
     }
 

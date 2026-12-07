@@ -33,10 +33,15 @@ data class AppConfig(
     val sources: List<String> = SourceCatalog.DEFAULT_ON - "telegram",
     /** Ключевые слова для сайтов без синтаксиса hh.ru (Habr, GeekJob, Труд всем, rabota.ru, SuperJob). */
     val keywords: List<String> = emptyList(),
-    /** Публичные Telegram-каналы с вакансиями (читаются через t.me/s/канал). */
+    /** Публичные Telegram-каналы с вакансиями (читаются через t.me/s/канал), включая выключенные. */
     val tgChannels: List<String> = emptyList(),
     /** Опыт не указан на сайте → считать «1–3 года» (иначе такие вакансии пропускаются). */
     val unknownExperience: Boolean = true,
+    /**
+     * Сведения о каналах: включён/выключен, название, аватар, дата последнего поста, итог проверки.
+     * Пусто у настроек из версий до 1.3 — тогда все каналы из tgChannels считаются включёнными.
+     */
+    val tgChannelInfo: List<TgChannel> = emptyList(),
 ) {
     /** withApp=false — строго формат config.json Python-скрипта (с output_files, без preset). */
     fun toJson(withApp: Boolean = true): JSONObject = JSONObject().apply {
@@ -62,6 +67,7 @@ data class AppConfig(
         if (withApp) {
             put("sources", JSONArray(sources)); put("keywords", JSONArray(keywords))
             put("tg_channels", JSONArray(tgChannels)); put("unknown_experience", unknownExperience)
+            if (tgChannelInfo.isNotEmpty()) put("tg_channel_info", TgChannels.toJson(tgChannelList()))
         }
     }
 
@@ -86,7 +92,8 @@ data class AppConfig(
         require(sources.isNotEmpty(), "включите хотя бы один источник")
         require(SourceCatalog.IDS.containsAll(sources), "неизвестный источник")
         require(keywords.size <= 40, "не больше 40 ключевых слов")
-        require("telegram" !in sources || tgChannels.isNotEmpty(), "нужен хотя бы один Telegram-канал")
+        require("telegram" !in sources || enabledTgChannels().isNotEmpty(),
+            if (tgChannels.isEmpty()) "нужен хотя бы один Telegram-канал" else "нужен хотя бы один включённый Telegram-канал")
         require(tgChannels.size <= 40, "не больше 40 Telegram-каналов")
         tgChannels.forEach { require(TG_NAME.matches(it), "неверное имя Telegram-канала «$it» (латиница, цифры, _)") }
         return this
@@ -128,8 +135,9 @@ data class AppConfig(
                 sections = secs,
                 sources = list(o, "sources", d.sources).filter { it in SourceCatalog.IDS }.distinct().ifEmpty { d.sources },
                 keywords = list(o, "keywords", d.keywords),
-                tgChannels = list(o, "tg_channels", d.tgChannels).map { normalizeChannel(it) }.filter { it.isNotEmpty() }.distinct(),
+                tgChannels = list(o, "tg_channels", d.tgChannels).map { normalizeChannel(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
                 unknownExperience = o.optBoolean("unknown_experience", d.unknownExperience),
+                tgChannelInfo = TgChannels.fromJson(o.optJSONArray("tg_channel_info")),
             )
         }
     }

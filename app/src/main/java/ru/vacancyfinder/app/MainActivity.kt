@@ -51,6 +51,7 @@ object SearchRunner {
                     cancelled = { cancel })
                 if (outcome.items.isNotEmpty() || outcome.warning == null) {
                     store.saveResults(outcome)
+                    store.recordTgSearch(outcome)
                     store.addSeen(outcome.items.map { it.id })
                 }
             } catch (e: Exception) {

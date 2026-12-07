@@ -37,6 +37,32 @@ class Store(context: Context) {
 
     fun resetConfig() { prefs.edit().remove("config").apply() }
 
+    /** Итоги последнего поиска по Telegram-каналам (имя в нижнем регистре → статистика). */
+    var tgSearchStats: Map<String, TgSearchStat>
+        get() = tgStatsFromJson(prefs.getString("tg_search_stats", null))
+        set(v) { prefs.edit().putString("tg_search_stats", tgStatsToJson(v)).apply() }
+
+    /** После поиска: сохранить статистику по каналам и обновить дату последнего поста в сведениях о каналах. */
+    fun recordTgSearch(o: SearchOutcome) {
+        val stats = o.tgChannelStats
+        if (stats.isEmpty()) return
+        tgSearchStats = stats
+        val cfg = config
+        val list = cfg.tgChannelList()
+        val updated = list.map { c ->
+            val st = stats[c.name.lowercase()] ?: return@map c
+            var n = c
+            if (st.lastPostAt.isNotEmpty()) n = n.copy(lastPostAt = st.lastPostAt)
+            n = when (st.status) {
+                TgSearchStat.NOT_FOUND -> n.copy(check = TgChannel.CHECK_NOT_FOUND)
+                TgSearchStat.OK -> n.copy(check = TgChannel.CHECK_OK)
+                else -> n
+            }
+            n
+        }
+        if (updated != list) try { config = cfg.withTgChannels(updated) } catch (_: Exception) { }
+    }
+
     var onlyNew: Boolean
         get() = prefs.getBoolean("only_new", false)
         set(v) { prefs.edit().putBoolean("only_new", v).apply() }

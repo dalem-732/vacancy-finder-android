@@ -39,6 +39,8 @@ object Backup {
             put("logging", state.logging)
             put("sources", JSONArray(state.config.sources)); put("keywords", JSONArray(state.config.keywords))
             put("tg_channels", JSONArray(state.config.tgChannels)); put("unknown_experience", state.config.unknownExperience)
+            // 1.3: выключатели и сведения о каналах (название, аватар, последний пост, итог проверки).
+            if (state.config.tgChannelInfo.isNotEmpty()) put("tg_channel_info", TgChannels.toJson(state.config.tgChannelList()))
         })
         state.seenIds?.let { o.put("seen_ids", JSONArray(it.sorted())) }
         return o.toString(2)
@@ -75,7 +77,8 @@ object Backup {
         fun strings(key: String) = app.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         strings("sources")?.let { config = config.copy(sources = it) }
         strings("keywords")?.let { config = config.copy(keywords = it) }
-        strings("tg_channels")?.let { config = config.copy(tgChannels = it) }
+        strings("tg_channels")?.let { l -> config = config.copy(tgChannels = l.map { AppConfig.normalizeChannel(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }) }
+        app.optJSONArray("tg_channel_info")?.let { config = config.copy(tgChannelInfo = TgChannels.fromJson(it)) }
         if (app.has("unknown_experience")) config = config.copy(unknownExperience = app.optBoolean("unknown_experience", true))
         try { config.validate() } catch (e: IllegalArgumentException) { bad("Ошибка в файле. ${e.message}") }
         val hours = app.optInt("background_hours", 4)

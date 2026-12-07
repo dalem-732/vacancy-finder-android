@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Системные сертификаты + корневой GlobalSign Root R46 (2023): его нет в хранилище Android 8 и старше,
+     а на нём работает geekjob.ru. Остальное — как обычно, открытый http по-прежнему запрещён. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/globalsign_root_r46" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

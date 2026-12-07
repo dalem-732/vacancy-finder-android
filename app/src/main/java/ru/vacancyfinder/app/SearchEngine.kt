@@ -16,7 +16,11 @@ const val WEBSITE = "https://hh.ru/search/vacancy"
 const val BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
 /** Обычный HTTPS-запрос с теми же заголовками, что и Client в hh_parser.py (без редиректов). */
-class HttpUrlFetcher(private val followRedirects: Boolean = false) : Fetcher {
+class HttpUrlFetcher(
+    private val followRedirects: Boolean = false,
+    /** Для hh.ru — ровно "text/html", как в приложении «Вакансии hh.ru» 1.3 (другой Accept давал HTTP 406). */
+    private val accept: String = "text/html",
+) : Fetcher {
     override fun get(url: String): HttpResponse {
         // Сетевые ошибки (IOException) пробрасываются как есть — SearchEngine повторит запрос.
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -26,10 +30,12 @@ class HttpUrlFetcher(private val followRedirects: Boolean = false) : Fetcher {
             conn.readTimeout = 40_000
             conn.setRequestProperty("User-Agent", BROWSER_UA)
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9")
-            conn.setRequestProperty("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
+            conn.setRequestProperty("Accept", accept)
             val code = conn.responseCode
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
-            val body = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            var body = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            // Для диагностики в логе: куда сайт перенаправил (обычно на страницу блокировки).
+            if (code in 300..399 && body.isEmpty()) body = "Location: " + (conn.getHeaderField("Location") ?: "?")
             return HttpResponse(code, body)
         } finally {
             conn.disconnect()
@@ -47,6 +53,16 @@ data class SearchOutcome(
     val sourceNotes: List<String> = emptyList(),
 )
 
+/** Ошибки «до сайта не достучаться» (а не разовый сбой): нет маршрута, DNS, отказ в соединении (в т.ч. блокировка). */
+fun IOException.isUnreachable(): Boolean =
+    this is java.net.ConnectException || this is java.net.UnknownHostException || this is java.net.NoRouteToHostException
+
+/** Сертификат сайта не проверяется (например, нет нового корневого сертификата) — повторы бесполезны. */
+fun IOException.isCertProblem(): Boolean =
+    this is javax.net.ssl.SSLHandshakeException &&
+        (generateSequence<Throwable>(this) { it.cause }.any { it is java.security.cert.CertPathValidatorException || it is java.security.cert.CertificateException } ||
+            (message ?: "").contains("Trust anchor", ignoreCase = true))
+
 /** Запрос не удался по сетевой причине после всех повторов: пропускаем только его. */
 class NetworkSkip(message: String, cause: Throwable) : Exception(message, cause)
 
@@ -60,6 +76,7 @@ class SearchEngine(
     private val log: AppLog? = null,
 ) {
     private var last: Long? = null
+    private var gotResponse = false
     var requests = 0; private set
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -84,6 +101,8 @@ class SearchEngine(
             } catch (e: IOException) {
                 val kind = e.javaClass.simpleName
                 log?.log("Запрос #${requests + 1}: $url → сетевая ошибка $kind: ${e.message ?: ""} (попытка $attempt из $MAX_ATTEMPTS, ${monotonicMs() - t0} мс)")
+                if (e.isUnreachable() && !gotResponse && attempt >= 2)
+                    throw StopSearch("hh.ru недоступен (нет соединения: $kind). Остальные сайты продолжают работать.")
                 if (attempt >= MAX_ATTEMPTS) {
                     log?.error("Запрос пропущен после $MAX_ATTEMPTS попыток", e)
                     throw NetworkSkip("Ошибка соединения с hh.ru: $kind", e)
@@ -95,11 +114,12 @@ class SearchEngine(
             } finally { last = monotonicMs(); requests++ }
         }
         resp!!
+        gotResponse = true
         log?.log("Запрос #$requests: $url → HTTP ${resp.code}, ${resp.body.length} симв., ${monotonicMs() - t0} мс")
         if (resp.code in setOf(401, 403, 429, 451))
-            throw StopSearch("hh.ru вернул ${resp.code}: доступ ограничен, лимит или CAPTCHA. Поиск остановлен без обхода. Повторите позже.")
+            throw StopSearch(refusal(resp.code))
         if (resp.code != 200)
-            throw StopSearch("hh.ru вернул HTTP ${resp.code} (возможно перенаправление на вход/проверку). Поиск остановлен.")
+            throw StopSearch(refusal(resp.code))
         val page = try { HhParser.parseHtml(resp.body, params.toMap(), config) } catch (e: StopSearch) {
             log?.log("Разбор страницы: ${e.message}"); throw e
         }
@@ -193,6 +213,8 @@ class SearchEngine(
     }
 
     companion object {
+        /** Понятное сообщение об отказе hh.ru: без VPN сайт часто отвечает 302/403/406/451. */
+        fun refusal(code: Int) = "hh.ru отказал (HTTP $code) — без VPN так бывает, попробуйте с VPN. Остальные сайты продолжают работать."
         const val MAX_ATTEMPTS = 3
         val RETRY_BACKOFF_MS = longArrayOf(3_000, 8_000)
 

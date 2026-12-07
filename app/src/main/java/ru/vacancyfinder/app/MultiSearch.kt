@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
  */
 class MultiSearch(
     private val config: AppConfig,
-    private val fetcher: Fetcher = HttpUrlFetcher(followRedirects = true),
+    private val fetcher: Fetcher = HttpUrlFetcher(followRedirects = true, accept = "text/html,application/json;q=0.9,*/*;q=0.8"),
     private val hhFetcher: Fetcher = HttpUrlFetcher(),
     private val sleeper: (Long) -> Unit = { Thread.sleep(it) },
     private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -21,6 +21,7 @@ class MultiSearch(
 ) {
     var requests = 0; private set
     private val lastBySource = HashMap<String, Long>()
+    private val answered = HashSet<String>()
 
     private fun dupKey(title: String, employer: String) = Classifier.norm(title) + "|" + Classifier.norm(employer)
 
@@ -35,11 +36,15 @@ class MultiSearch(
             } catch (e: IOException) {
                 val kind = e.javaClass.simpleName
                 log?.log("${src.title}: ${req.url} → сетевая ошибка $kind: ${e.message ?: ""} (попытка $attempt из ${SearchEngine.MAX_ATTEMPTS})")
+                if (e.isCertProblem())
+                    throw SourceUnreachable("${src.title}: не удалось проверить сертификат сайта на этом телефоне — источник пропущен.")
+                if (e.isUnreachable() && src.id !in answered && attempt >= 2) throw SourceUnreachable(src.unreachableNote)
                 if (attempt >= SearchEngine.MAX_ATTEMPTS) throw NetworkSkip("Ошибка соединения с ${src.title}: $kind", e)
                 sleeper(SearchEngine.RETRY_BACKOFF_MS[attempt - 1]); attempt++
                 null
             } finally { lastBySource[src.id] = monotonicMs(); requests++ }
             if (resp == null) continue
+            answered += src.id
             log?.log("${src.title}: ${req.url} → HTTP ${resp.code}, ${resp.body.length} симв., ${monotonicMs() - t0} мс")
             src.check(resp.code, resp.body)
             return resp.body
@@ -61,7 +66,7 @@ class MultiSearch(
         var netSkipped = 0
         var stopped = false
         val others = sources.filter { it.id in config.sources }
-        val plans = others.associateWith { it.requests(config, start) }
+        val plans = others.associateWith { it.requests(config, start).take(it.maxRequests) }
         var otherLeft = plans.values.sumOf { it.size }
         var done = 0
         log?.log("Поиск: источники ${config.sources.joinToString()}, свежесть ${config.days} дн., только новые: $onlyNew")
@@ -80,7 +85,7 @@ class MultiSearch(
             }
             val warn = o.warning?.replace(Regex("\\s*Из-за сетевых ошибок.*$"), "")?.trim()?.ifEmpty { null }
             if (warn != null && warn.contains("прерван")) stopped = true
-            else if (warn != null) problems += "hh.ru: $warn"
+            else if (warn != null) problems += if (warn.startsWith("hh.ru")) warn else "hh.ru: $warn"
             notes += "hh.ru: найдено ${o.items.size} (запросов ${o.requests})" + (warn?.let { " — $it" } ?: "")
         }
 
@@ -106,6 +111,8 @@ class MultiSearch(
                 } catch (e: RequestSkip) {
                     done++; reqSkipped++; log?.log("${src.title} ${req.label}: ${e.message}"); continue
                 } catch (e: SourceBlocked) {
+                    done++; blocked = e.message; break
+                } catch (e: SourceUnreachable) {
                     done++; blocked = e.message; break
                 } finally { srcReq++ }
                 done++

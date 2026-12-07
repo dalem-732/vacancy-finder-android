@@ -37,11 +37,18 @@ data class SourceRequest(val url: String, val label: String, val extra: Map<Stri
 /** Пропустить только этот запрос (например, Telegram-канал не найден). */
 class RequestSkip(message: String) : Exception(message)
 
+/** Сайт недоступен целиком (нет соединения / ошибка сертификата): пропускаем источник, не тратя время на остальные запросы. */
+class SourceUnreachable(message: String) : Exception(message)
+
 abstract class Source(val id: String) {
     val title: String get() = SourceCatalog.title(id)
     open val delayMs: Long = 1_000
     /** Сколько страниц вакансий (второй шаг) можно открыть за поиск. */
     open val maxFollowUps: Int = 0
+    /** Максимум запросов за поиск (медленные API). */
+    open val maxRequests: Int = Int.MAX_VALUE
+    /** Текст, если до сайта не удалось достучаться (в сводке по источникам). */
+    open val unreachableNote: String get() = "$title недоступен (нет соединения) — источник пропущен."
 
     abstract fun requests(c: AppConfig, now: OffsetDateTime): List<SourceRequest>
     abstract fun parse(body: String, req: SourceRequest, c: AppConfig, now: OffsetDateTime): List<Vacancy>
@@ -91,8 +98,10 @@ internal fun buildVacancy(
     home: Boolean, remote: Boolean, place: String, experience: String?, experienceName: String?,
     publishedAt: String?, salary: String?, levelJunior: Boolean = false,
 ): Vacancy {
+    val titleExp = if (experience == null) Classifier.experienceFromTitle(title) else null
     val (exp, expName) = when {
         experience != null -> experience to (experienceName ?: EXPERIENCE_NAMES[experience] ?: experience)
+        titleExp != null -> titleExp to "${EXPERIENCE_NAMES[titleExp]} (по названию вакансии)"
         c.unknownExperience -> "between1And3" to "опыт не указан (считается 1–3 года)"
         else -> null to "опыт не указан"
     }
@@ -227,6 +236,8 @@ class GeekJobSource : Source("geekjob") {
 
 // ---------------------------------------------------------------- Труд всем
 class TrudvsemSource : Source("trudvsem") {
+    /** Сервер отвечает ~10 с на запрос: берём первые 8 ключевых слов, остальные пропускаем. */
+    override val maxRequests = 8
     override fun requests(c: AppConfig, now: OffsetDateTime): List<SourceRequest> {
         val from = now.minusDays(c.days.toLong()).withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
         val base = "https://opendata.trudvsem.ru/api/v1/vacancies"
@@ -346,10 +357,26 @@ class SuperJobSource : Source("superjob") {
             JobPostingParser.toVacancy(it, c, id, Regex("-(\\d+)\\.html"), defaultHome = req.extra["host"] == "spb")
         }
 
-    /** В выдаче — список ссылок (ItemList). Открываем страницы только с подходящим названием. */
+    /**
+     * В выдаче есть карточки с названиями (f-test-vacancy-item-ID) и ItemList только со ссылками.
+     * Открываем страницы вакансий лишь для карточек с подходящим названием — иначе лимит уйдёт на «младшего бухгалтера».
+     */
     override fun followUps(body: String, req: SourceRequest, c: AppConfig): List<SourceRequest> {
         if (req.extra["kind"] == "detail") return emptyList()
         val out = mutableListOf<SourceRequest>()
+        val cardLink = Regex("/vakansii/[a-z0-9-]+-\\d+\\.html")
+        val cards = Jsoup.parse(body).select("a[href]").toList().filter { cardLink.containsMatchIn(it.attr("href")) }
+        val named = cards.filter { a -> a.parents().any { p -> p.classNames().any { it.startsWith("f-test-vacancy-item-") } } }
+        if (named.isNotEmpty()) {
+            for (a in named) {
+                val name = a.text().trim()
+                if (name.isEmpty() || !titleLooksRelevant(name, c)) continue
+                val url = a.absUrl("href").ifEmpty { a.attr("href") }.replace(Regex("https://\\w+\\.superjob"), "https://www.superjob")
+                    .let { if (it.startsWith("/")) "https://www.superjob.ru$it" else it }
+                out.add(SourceRequest(url, "вакансия ${name.take(40)}", mapOf("kind" to "detail", "host" to (req.extra["host"] ?: ""))))
+            }
+            return out
+        }
         fun walk(x: Any?) {
             when (x) {
                 is JSONArray -> for (i in 0 until x.length()) walk(x.opt(i))
@@ -384,6 +411,7 @@ class SuperJobSource : Source("superjob") {
 
 // ---------------------------------------------------------------- Telegram
 class TelegramSource : Source("telegram") {
+    override val unreachableNote get() = "Telegram недоступен без VPN — включите VPN и повторите (остальные каналы не опрашивались)."
     override fun requests(c: AppConfig, now: OffsetDateTime) = c.tgChannels.map { ch ->
         SourceRequest("https://t.me/s/$ch", "@$ch", mapOf("channel" to ch))
     }

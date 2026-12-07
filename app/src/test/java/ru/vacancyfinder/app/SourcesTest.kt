@@ -192,3 +192,132 @@ class MultiSearchTest {
         assertTrue(stopped.warning!!.contains("прерван"))
     }
 }
+
+class V11FixesTest {
+    private val now = OffsetDateTime.parse("2026-12-07T15:00:00+03:00")
+    private val cfg = AppConfig()
+
+    private class Fake(val routes: (String) -> HttpResponse) : Fetcher {
+        val urls = mutableListOf<String>()
+        override fun get(url: String): HttpResponse { urls += url; return routes(url) }
+    }
+
+    @Test fun hhHeadersIdenticalToV13() {
+        // hh.ru: Accept = "text/html" (как в 1.3); у остальных сайтов шире. Проверяем через заглушку HttpURLConnection нельзя,
+        // поэтому проверяем значения по умолчанию конструктора.
+        val f = HttpUrlFetcher::class.java.getDeclaredField("accept").apply { isAccessible = true }
+        assertEquals("text/html", f.get(HttpUrlFetcher()))
+        assertEquals("x", f.get(HttpUrlFetcher(accept = "x")))
+    }
+
+    @Test fun hhRefusalMessageMentionsVpn() {
+        for (code in listOf(302, 406, 403, 451)) {
+            val hh = Fake { HttpResponse(code, "") }
+            val cfg = AppConfig(sources = listOf("hh"), includeRemote = false)
+            val out = MultiSearch(cfg, hh, hh, sleeper = {}, now = { now }).run(emptySet(), false)
+            assertTrue(out.warning!!.contains("попробуйте с VPN")); assertTrue(out.warning!!.contains("HTTP $code"))
+            assertEquals(1, hh.urls.size)
+            assertEquals(1, out.sourceNotes.size)
+        }
+    }
+
+    @Test fun otherSourcesContinueWhenHhRefuses() {
+        val gj = """{"data":[{"id":"g1","position":"Junior Python-разработчик","company":{"name":"ООО А"},"jobFormat":{"remote":true},"sortOrder":"20261206"}]}"""
+        val hh = Fake { HttpResponse(302, "") }
+        val other = Fake { HttpResponse(200, gj) }
+        val out = MultiSearch(AppConfig(sources = listOf("hh", "geekjob"), keywords = listOf("python")), other, hh, sleeper = {}, now = { now }).run(emptySet(), false)
+        assertEquals(listOf("geekjob:g1"), out.items.map { it.id })
+        assertTrue(out.warning!!.contains("VPN"))
+    }
+
+    @Test fun telegramUnreachableSkipsRemainingChannels() {
+        val tg = Fake { throw java.net.ConnectException("Failed to connect to t.me/2001:67c:4e8:f004::9:443") }
+        val sleeps = mutableListOf<Long>()
+        val cfg = AppConfig(sources = listOf("telegram"), tgChannels = (1..13).map { "channel_$it" })
+        val out = MultiSearch(cfg, tg, tg, sleeper = { sleeps += it }, now = { now }).run(emptySet(), false)
+        assertEquals(2, tg.urls.size)                    // 2 попытки первого канала, остальные 12 не опрашивались
+        assertEquals(listOf(3000L), sleeps.filter { it >= 3000 })
+        assertTrue(out.warning!!.contains("Telegram недоступен без VPN"))
+        assertEquals(0, out.networkSkipped)
+    }
+
+    @Test fun unreachableAfterSuccessIsOnlyRequestSkip() {
+        var n = 0
+        val f = Fake { if (n++ == 0) HttpResponse(200, """{"data":[]}""") else throw java.net.ConnectException("x") }
+        val out = MultiSearch(AppConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        assertEquals(1 + 3 + 3, f.urls.size)             // «b» и «c» — по 3 попытки (источник уже отвечал)
+        assertEquals(2, out.networkSkipped)
+    }
+
+    @Test fun certProblemFailsFastWithoutRetries() {
+        val f = Fake { throw javax.net.ssl.SSLHandshakeException("java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.") }
+        val out = MultiSearch(AppConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        assertEquals(1, f.urls.size)
+        assertTrue(out.warning!!.contains("сертификат")); assertEquals(0, out.networkSkipped)
+    }
+
+    @Test fun hhUnreachableStopsHhOnly() {
+        val hh = Fake { throw java.net.ConnectException("no route") }
+        val out = MultiSearch(AppConfig(sources = listOf("hh")), hh, hh, sleeper = {}, now = { now }).run(emptySet(), false)
+        assertEquals(2, hh.urls.size)
+        assertTrue(out.warning!!.contains("hh.ru недоступен"))
+    }
+
+    @Test fun trudvsemRequestCap() {
+        val reqs = TrudvsemSource().requests(cfg, now)
+        assertTrue(reqs.size > 8)
+        val f = Fake { HttpResponse(200, """{"results":{"vacancies":[]}}""") }
+        MultiSearch(AppConfig(sources = listOf("trudvsem")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        assertEquals(8, f.urls.size)
+    }
+
+    @Test fun globalSignRootR46ChainsToIntermediate() {
+        fun cert(res: String) = java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(javaClass.classLoader!!.getResourceAsStream(res)!!) as java.security.cert.X509Certificate
+        val root = java.io.File("src/main/res/raw/globalsign_root_r46.pem").inputStream().use {
+            java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(it) as java.security.cert.X509Certificate }
+        val inter = cert("globalsign_gcc_r46_alphassl_ca_2025.pem")
+        assertEquals(root.subjectX500Principal, root.issuerX500Principal)           // самоподписанный корень
+        assertTrue(root.subjectX500Principal.name.contains("GlobalSign Root R46"))
+        root.verify(root.publicKey)
+        inter.verify(root.publicKey)                                                  // промежуточный подписан этим корнем
+        assertEquals(root.subjectX500Principal, inter.issuerX500Principal)
+        root.checkValidity(java.util.Date.from(java.time.Instant.parse("2026-12-07T12:00:00Z")))
+        // Проверка пути как в Android: якорь — только наш корень
+        val anchors = setOf(java.security.cert.TrustAnchor(root, null))
+        val path = java.security.cert.CertificateFactory.getInstance("X.509").generateCertPath(listOf(inter))
+        val params = java.security.cert.PKIXParameters(anchors).apply { isRevocationEnabled = false; date = java.util.Date.from(java.time.Instant.parse("2026-12-07T12:00:00Z")) }
+        java.security.cert.CertPathValidator.getInstance("PKIX").validate(path, params)
+        val cfgXml = java.io.File("src/main/res/xml/network_security_config.xml").readText()
+        assertTrue(cfgXml.contains("@raw/globalsign_root_r46") && cfgXml.contains("src=\"system\""))
+        assertTrue(java.io.File("src/main/AndroidManifest.xml").readText().contains("@xml/network_security_config"))
+    }
+
+    @Test fun experienceFromTitleWhenSiteSilent() {
+        assertEquals("noExperience", Classifier.experienceFromTitle("Сборщик заказов (стажер)"))
+        assertEquals("noExperience", Classifier.experienceFromTitle("Ученик водителя трамвая"))
+        assertEquals("noExperience", Classifier.experienceFromTitle("Intern frontend"))
+        assertNull(Classifier.experienceFromTitle("Сборщик заказов"))
+        assertNull(Classifier.experienceFromTitle("Старший менеджер"))
+        val json = """<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Сборщик заказов (стажер)","url":"https://www.rabota.ru/vacancy/54482505/",
+            "datePosted":"2026-12-06T09:34:45.000Z","hiringOrganization":{"name":"Премьер"},"description":"Работа на складе"}</script>"""
+        val v = RabotaSource().parse(json, SourceRequest("u", "l", mapOf("host" to "spb.rabota.ru")), cfg, now).single()
+        assertEquals("noExperience", v.experienceId)
+        // без подсказок остаётся осознанное допущение «1–3 года», с понятной подписью
+        val v2 = RabotaSource().parse(json.replace(" (стажер)", ""), SourceRequest("u", "l", mapOf("host" to "spb.rabota.ru")), cfg, now).single()
+        assertEquals("between1And3", v2.experienceId); assertTrue(v2.experienceName.contains("не указан"))
+        // описание с «опыт от 3 лет» перебивает допущение
+        val v3 = RabotaSource().parse(json.replace("Работа на складе", "Опыт работы от 3 лет"), SourceRequest("u", "l", mapOf("host" to "spb.rabota.ru")), cfg, now).single()
+        assertEquals("between3And6", v3.experienceId)
+    }
+
+    @Test fun superjobFollowsOnlyRelevantNamedCards() {
+        val html = """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":1,"url":"https://spb.superjob.ru/vakansii/mod-developer-52187149.html"}]}</script>
+            <div class="f-test-vacancy-item-52187149"><a href="https://spb.superjob.ru/vakansii/mod-developer-52187149.html">Mod Developer (Python &amp; React)</a></div>
+            <div class="f-test-vacancy-item-52276453"><a href="https://spb.superjob.ru/vakansii/mladshij-buhgalter-52276453.html">Младший бухгалтер</a></div>
+            <div class="f-test-vacancy-item-52201984"><a href="/vakansii/junior-python-52201984.html">Junior Python-разработчик</a></div>
+            <a href="/vakansii/junior-python-developer.html">Junior Python developer</a>"""
+        val fu = SuperJobSource().followUps(html, SourceRequest("u", "l", mapOf("host" to "spb")), cfg)
+        assertEquals(listOf("https://www.superjob.ru/vakansii/mod-developer-52187149.html", "https://www.superjob.ru/vakansii/junior-python-52201984.html"), fu.map { it.url })
+    }
+}

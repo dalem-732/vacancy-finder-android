@@ -71,6 +71,11 @@ object Classifier {
     private val YEARS_PLUS = rx("(\\d{1,2})\\s*\\+\\s*(?:год|лет|years?)")
     private val YEARS_WORD = rx("(?:опыт[а-яё ]{0,40}?|от\\s+)(одного|двух|тр[её]х|четыр[её]х|пяти|шести)\\s+(?:год|лет)")
 
+    private val TITLE_NO_EXP = rx("стаж[её]р|стажиров|\\bintern(ship)?\\b|\\bтрейни\\b|\\btrainee\\b|ученик|без опыта|начинающ|с обучением")
+
+    /** Опыт по названию, когда сайт его не указал: стажёр, ученик, «без опыта», «начинающий» → noExperience. */
+    fun experienceFromTitle(title: String?): String? = if (matches(TITLE_NO_EXP, lower(title))) "noExperience" else null
+
     /** Опыт по тексту описания: «от 3 лет» → between3And6, «без опыта» → noExperience; не понятно — null. */
     fun experienceFromText(text: String?): String? {
         val t = lower(text)

@@ -22,7 +22,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
     override fun doWork(): Result {
         val store = Store(applicationContext)
         val log = Logs.ifEnabled(applicationContext)
-        if (!store.backgroundEnabled) return Result.success()
+        if (!store.backgroundEnabled || !store.config.isConfigured) return Result.success()
         if (!Store.running.compareAndSet(false, true)) { log?.log("Фоновая проверка: пропуск, уже идёт другой поиск"); return Result.success() }
         log?.log("Фоновая проверка: старт (интервал ${store.backgroundHours} ч)")
         try {

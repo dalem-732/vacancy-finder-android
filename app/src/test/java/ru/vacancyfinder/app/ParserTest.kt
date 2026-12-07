@@ -7,7 +7,7 @@ import org.junit.Test
 class ParserTest {
     private fun res(name: String) = javaClass.classLoader!!.getResource(name)!!.readText(Charsets.UTF_8)
     // Эталон parity_expected.json посчитан Python-скриптом с его config.json (без исключения 1С).
-    private val cfg = AppConfig(excludeTitleWords = listOf("c", "c++", "с++", "c/c++", "си"))
+    private val cfg = sampleConfig(excludeTitleWords = listOf("c", "c++", "с++", "c/c++", "си"))
 
     private val sampleHtml = """<html><body><div data-qa="vacancy-serp__vacancy">
 <a data-qa="serp-item__title" href="/vacancy/123">Junior Python developer</a>
@@ -42,7 +42,7 @@ class ParserTest {
     }
 
     @Test fun domFallback() {
-        val v = HhParser.parseHtml(sampleHtml).items[0]
+        val v = HhParser.parseHtml(sampleHtml, emptyMap(), sampleConfig()).items[0]
         assertEquals("123", v.id)
         assertEquals("Компания", v.employerName)
         assertEquals("between1And3", v.experienceId)
@@ -66,12 +66,12 @@ class ParserTest {
 
     @Test fun timestampDate() {
         val st = """{"vacancySearchResult":{"vacancies":[{"vacancyId":1,"name":"x","publicationTime":{"@timestamp":1,"${'$'}":"1791969828000"}}]}}"""
-        val v = HhParser.parseHtml("<template id=\"HH-Lux-InitialState\">$st</template>").items[0]
+        val v = HhParser.parseHtml("<template id=\"HH-Lux-InitialState\">$st</template>", emptyMap(), sampleConfig()).items[0]
         assertTrue(v.publishedAt!!.startsWith("2026-10-14T12:23:48"))
     }
 
     @Test fun missingDateNotInvented() {
-        val v = HhParser.parseHtml(sampleHtml.replace("<time datetime=\"2026-11-08T10:00:00+03:00\"></time>", "")).items[0]
+        val v = HhParser.parseHtml(sampleHtml.replace("<time datetime=\"2026-11-08T10:00:00+03:00\"></time>", ""), emptyMap(), sampleConfig()).items[0]
         assertNull(v.publishedAt)
         assertTrue(v.dateFiltered)
     }

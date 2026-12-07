@@ -136,7 +136,7 @@ private fun money(from: Any?, to: Any?, cur: String): String {
 
 // ---------------------------------------------------------------- Habr Career
 class HabrSource : Source("habr") {
-    override fun requests(c: AppConfig, now: OffsetDateTime) = c.keywords.flatMap { kw ->
+    override fun requests(c: AppConfig, now: OffsetDateTime) = c.effectiveKeywords().flatMap { kw ->
         listOf(1 to "Intern", 3 to "Junior").map { (qid, lvl) ->
             SourceRequest("https://career.habr.com/vacancies?q=${enc(kw)}&qid=$qid&type=all&sort=date", "«$kw», $lvl")
         }
@@ -201,7 +201,7 @@ class GetmatchSource : Source("getmatch") {
 
 // ---------------------------------------------------------------- GeekJob
 class GeekJobSource : Source("geekjob") {
-    override fun requests(c: AppConfig, now: OffsetDateTime) = c.keywords.map { kw ->
+    override fun requests(c: AppConfig, now: OffsetDateTime) = c.effectiveKeywords().map { kw ->
         SourceRequest("https://geekjob.ru/json/find/vacancy?qs=${enc(kw)}&page=1", "«$kw»")
     }
 
@@ -241,7 +241,7 @@ class TrudvsemSource : Source("trudvsem") {
     override fun requests(c: AppConfig, now: OffsetDateTime): List<SourceRequest> {
         val from = now.minusDays(c.days.toLong()).withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
         val base = "https://opendata.trudvsem.ru/api/v1/vacancies"
-        return c.keywords.flatMap { kw ->
+        return c.effectiveKeywords().flatMap { kw ->
             val q = "?text=${enc(kw)}&modifiedFrom=${from}T00:00:00Z&limit=100&offset=0"
             buildList {
                 if (Geo.spbConfig(c)) add(SourceRequest("$base/region/7800000000000$q", "«$kw», Санкт-Петербург"))
@@ -335,7 +335,7 @@ object JobPostingParser {
 class RabotaSource : Source("rabota") {
     override fun requests(c: AppConfig, now: OffsetDateTime): List<SourceRequest> {
         val host = if (Geo.spbConfig(c)) "spb.rabota.ru" else "www.rabota.ru"
-        return c.keywords.map { kw -> SourceRequest("https://$host/vacancy/?query=${enc(kw)}&sort=date", "«$kw»", mapOf("host" to host)) }
+        return c.effectiveKeywords().map { kw -> SourceRequest("https://$host/vacancy/?query=${enc(kw)}&sort=date", "«$kw»", mapOf("host" to host)) }
     }
 
     override fun parse(body: String, req: SourceRequest, c: AppConfig, now: OffsetDateTime): List<Vacancy> =
@@ -349,7 +349,7 @@ class SuperJobSource : Source("superjob") {
 
     override fun requests(c: AppConfig, now: OffsetDateTime): List<SourceRequest> {
         val host = if (Geo.spbConfig(c)) "spb" else "russia"
-        return c.keywords.map { kw -> SourceRequest("https://$host.superjob.ru/vacancy/search/?keywords=${enc(kw)}", "«$kw»", mapOf("host" to host)) }
+        return c.effectiveKeywords().map { kw -> SourceRequest("https://$host.superjob.ru/vacancy/search/?keywords=${enc(kw)}", "«$kw»", mapOf("host" to host)) }
     }
 
     override fun parse(body: String, req: SourceRequest, c: AppConfig, now: OffsetDateTime): List<Vacancy> =

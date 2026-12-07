@@ -26,7 +26,7 @@ class SearchEngineTest {
         }
     }
 
-    private val oneSection = AppConfig(sections = listOf(DEFAULT_SECTIONS[0].copy(queries = listOf("программист"))))
+    private val oneSection = sampleConfig(sections = listOf(SAMPLE_SECTIONS[0].copy(queries = listOf("программист"))))
 
     @Test fun requestsParamsPacingAndFilters() {
         var clock = 0L

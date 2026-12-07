@@ -9,7 +9,7 @@ private fun res(name: String): String = SourcesTest::class.java.classLoader!!.ge
 
 class SourcesTest {
     private val now = OffsetDateTime.parse("2026-12-07T15:00:00+03:00")
-    private val cfg = AppConfig()
+    private val cfg = sampleConfig()
     private val req = SourceRequest("https://example/", "test")
 
     @Test fun habrCardsParsed() {
@@ -115,7 +115,7 @@ class SourcesTest {
     }
 
     @Test fun configRoundTripAndValidation() {
-        val c = AppConfig(sources = listOf("habr", "telegram"), keywords = listOf("python"), tgChannels = listOf("jobforjunior"), unknownExperience = false)
+        val c = sampleConfig(sources = listOf("habr", "telegram"), keywords = listOf("python"), tgChannels = listOf("jobforjunior"), unknownExperience = false)
         val back = AppConfig.fromJson(c.toJson())
         assertEquals(c, back.copy(sections = c.sections))
         assertEquals("jobforjunior", AppConfig.normalizeChannel("https://t.me/s/jobforjunior"))
@@ -123,8 +123,8 @@ class SourcesTest {
         assertThrows(IllegalArgumentException::class.java) { c.copy(tgChannels = listOf("плохое имя")).validate() }
         assertThrows(IllegalArgumentException::class.java) { c.copy(sources = emptyList()).validate() }
         // config.json Python-скрипта без новых полей → значения по умолчанию
-        val py = AppConfig.fromJson(AppConfig().toJson(withApp = false))
-        assertEquals(SourceCatalog.DEFAULT_ON, py.sources); assertTrue(py.unknownExperience)
+        val py = AppConfig.fromJson(sampleConfig().toJson(withApp = false))
+        assertEquals(AppConfig().sources, py.sources); assertTrue(py.unknownExperience)
     }
 }
 
@@ -164,8 +164,8 @@ class MultiSearchTest {
             }
         }
         val hh = Fake { HttpResponse(451, "") }
-        val cfg = AppConfig(sources = listOf("hh", "habr", "geekjob", "trudvsem", "superjob"), keywords = listOf("python"),
-            sections = DEFAULT_SECTIONS.map { it.copy(queries = it.queries.take(1)) }, maxPages = 1)
+        val cfg = sampleConfig(sources = listOf("hh", "habr", "geekjob", "trudvsem", "superjob"), keywords = listOf("python"),
+            sections = SAMPLE_SECTIONS.map { it.copy(queries = it.queries.take(1)) }, maxPages = 1)
         val out = MultiSearch(cfg, fake, hh, sleeper = {}, now = { now }).run(emptySet(), false)
         val titles = out.items.map { it.title + "|" + it.employer }.sorted()
         assertEquals(listOf("Junior Python-разработчик|ООО Альфа-Код", "Junior React-разработчик|ООО Питер"), titles)
@@ -183,7 +183,7 @@ class MultiSearchTest {
     @Test fun onlyNewAndCancel() {
         val gj = """{"data":[{"id":"g1","position":"Junior Python-разработчик","company":{"name":"ООО А"},"jobFormat":{"remote":true},"sortOrder":"20261206"}]}"""
         val fake = Fake { HttpResponse(200, gj) }
-        val cfg = AppConfig(sources = listOf("geekjob"), keywords = listOf("python", "react"))
+        val cfg = sampleConfig(sources = listOf("geekjob"), keywords = listOf("python", "react"))
         val first = MultiSearch(cfg, fake, fake, sleeper = {}, now = { now }).run(emptySet(), true)
         assertEquals(listOf("geekjob:g1"), first.items.map { it.id })
         val second = MultiSearch(cfg, fake, fake, sleeper = {}, now = { now }).run(setOf("geekjob:g1"), true)
@@ -195,7 +195,7 @@ class MultiSearchTest {
 
 class V11FixesTest {
     private val now = OffsetDateTime.parse("2026-12-07T15:00:00+03:00")
-    private val cfg = AppConfig()
+    private val cfg = sampleConfig()
 
     private class Fake(val routes: (String) -> HttpResponse) : Fetcher {
         val urls = mutableListOf<String>()
@@ -213,7 +213,7 @@ class V11FixesTest {
     @Test fun hhRefusalMessageMentionsVpn() {
         for (code in listOf(302, 406, 403, 451)) {
             val hh = Fake { HttpResponse(code, "") }
-            val cfg = AppConfig(sources = listOf("hh"), includeRemote = false)
+            val cfg = sampleConfig(sources = listOf("hh"), includeRemote = false)
             val out = MultiSearch(cfg, hh, hh, sleeper = {}, now = { now }).run(emptySet(), false)
             assertTrue(out.warning!!.contains("попробуйте с VPN")); assertTrue(out.warning!!.contains("HTTP $code"))
             assertEquals(1, hh.urls.size)
@@ -225,7 +225,7 @@ class V11FixesTest {
         val gj = """{"data":[{"id":"g1","position":"Junior Python-разработчик","company":{"name":"ООО А"},"jobFormat":{"remote":true},"sortOrder":"20261206"}]}"""
         val hh = Fake { HttpResponse(302, "") }
         val other = Fake { HttpResponse(200, gj) }
-        val out = MultiSearch(AppConfig(sources = listOf("hh", "geekjob"), keywords = listOf("python")), other, hh, sleeper = {}, now = { now }).run(emptySet(), false)
+        val out = MultiSearch(sampleConfig(sources = listOf("hh", "geekjob"), keywords = listOf("python")), other, hh, sleeper = {}, now = { now }).run(emptySet(), false)
         assertEquals(listOf("geekjob:g1"), out.items.map { it.id })
         assertTrue(out.warning!!.contains("VPN"))
     }
@@ -233,7 +233,7 @@ class V11FixesTest {
     @Test fun telegramUnreachableSkipsRemainingChannels() {
         val tg = Fake { throw java.net.ConnectException("Failed to connect to t.me/2001:67c:4e8:f004::9:443") }
         val sleeps = mutableListOf<Long>()
-        val cfg = AppConfig(sources = listOf("telegram"), tgChannels = (1..13).map { "channel_$it" })
+        val cfg = sampleConfig(sources = listOf("telegram"), tgChannels = (1..13).map { "channel_$it" })
         val out = MultiSearch(cfg, tg, tg, sleeper = { sleeps += it }, now = { now }).run(emptySet(), false)
         assertEquals(2, tg.urls.size)                    // 2 попытки первого канала, остальные 12 не опрашивались
         assertEquals(listOf(3000L), sleeps.filter { it >= 3000 })
@@ -244,21 +244,21 @@ class V11FixesTest {
     @Test fun unreachableAfterSuccessIsOnlyRequestSkip() {
         var n = 0
         val f = Fake { if (n++ == 0) HttpResponse(200, """{"data":[]}""") else throw java.net.ConnectException("x") }
-        val out = MultiSearch(AppConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        val out = MultiSearch(sampleConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
         assertEquals(1 + 3 + 3, f.urls.size)             // «b» и «c» — по 3 попытки (источник уже отвечал)
         assertEquals(2, out.networkSkipped)
     }
 
     @Test fun certProblemFailsFastWithoutRetries() {
         val f = Fake { throw javax.net.ssl.SSLHandshakeException("java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.") }
-        val out = MultiSearch(AppConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        val out = MultiSearch(sampleConfig(sources = listOf("geekjob"), keywords = listOf("a", "b", "c")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
         assertEquals(1, f.urls.size)
         assertTrue(out.warning!!.contains("сертификат")); assertEquals(0, out.networkSkipped)
     }
 
     @Test fun hhUnreachableStopsHhOnly() {
         val hh = Fake { throw java.net.ConnectException("no route") }
-        val out = MultiSearch(AppConfig(sources = listOf("hh")), hh, hh, sleeper = {}, now = { now }).run(emptySet(), false)
+        val out = MultiSearch(sampleConfig(sources = listOf("hh")), hh, hh, sleeper = {}, now = { now }).run(emptySet(), false)
         assertEquals(2, hh.urls.size)
         assertTrue(out.warning!!.contains("hh.ru недоступен"))
     }
@@ -267,7 +267,7 @@ class V11FixesTest {
         val reqs = TrudvsemSource().requests(cfg, now)
         assertTrue(reqs.size > 8)
         val f = Fake { HttpResponse(200, """{"results":{"vacancies":[]}}""") }
-        MultiSearch(AppConfig(sources = listOf("trudvsem")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
+        MultiSearch(sampleConfig(sources = listOf("trudvsem")), f, f, sleeper = {}, now = { now }).run(emptySet(), false)
         assertEquals(8, f.urls.size)
     }
 

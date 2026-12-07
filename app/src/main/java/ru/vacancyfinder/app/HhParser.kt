@@ -88,7 +88,7 @@ object HhParser {
         } else if (truthy(regionRaw)) {
             areaName = str(regionRaw)
         }
-        if (areaId == null && Classifier.norm(areaName).contains(Classifier.norm(config.cityName))) areaId = config.areaId
+        if (areaId == null && config.cityName.isNotBlank() && Classifier.norm(areaName).contains(Classifier.norm(config.cityName))) areaId = config.areaId
         // Работодатель
         val employerRaw = first(v, "employer", "company")
         val employerName = when (employerRaw) {

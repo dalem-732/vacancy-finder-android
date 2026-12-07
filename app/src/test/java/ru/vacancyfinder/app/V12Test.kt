@@ -54,13 +54,13 @@ class PresetsAndMigrationTest {
         listOf("dev", "frontend", "backend", "fullstack", "mobile", "ai", "devops", "qa", "data", "analyst", "design",
             "support", "1c", "infosec", "gamedev", "pm", "marketing", "sales", "workers", "custom").forEach { assertTrue(it, it in ids) }
         Presets.ALL.filter { it.id != "custom" }.forEach { p ->
-            AppConfig(sections = listOf(p.toSection())).validate()
+            sampleConfig(sections = listOf(p.toSection())).validate()
             assertTrue(p.kind in AppConfig.KINDS)
         }
     }
 
     @Test fun defaultsStayTheSame() {
-        val d = AppConfig()
+        val d = sampleConfig()
         assertEquals(listOf("Разработка", "Вайбкодинг и AI", "DevOps, SRE и администрирование"), d.sections.map { it.name })
         assertEquals(listOf("dev", "ai", "devops"), d.sections.map { it.presetId })
         assertEquals(listOf("noExperience"), d.sections[2].allowedExperience)
@@ -68,20 +68,20 @@ class PresetsAndMigrationTest {
 
     @Test fun oldSettingsWithoutPresetMigrate() {
         // Сохранённые настройки v1.0/1.1 — без поля preset.
-        val old = AppConfig().toJson()
+        val old = sampleConfig().toJson()
         val arr = old.getJSONArray("sections")
         for (i in 0 until arr.length()) arr.getJSONObject(i).remove("preset")
         arr.getJSONObject(0).put("queries", org.json.JSONArray(listOf("моя правка")))
         val m = AppConfig.fromJson(old).validate()
         assertEquals(listOf("dev", "ai", "devops"), m.sections.map { it.preset })
         assertEquals(listOf("моя правка"), m.sections[0].queries)
-        assertEquals(AppConfig().sections[1], m.sections[1])
+        assertEquals(sampleConfig().sections[1], m.sections[1])
         assertEquals("custom", Presets.infer("custom", "что-то своё"))
         assertEquals("qa", Presets.infer("custom", "Тестирование / QA"))
     }
 
     @Test fun genericSectionsClassifyByQueryOrigin() {
-        val cfg = AppConfig(sections = listOf(Presets.byId("qa")!!.toSection(), Presets.byId("design")!!.toSection(),
+        val cfg = sampleConfig(sections = listOf(Presets.byId("qa")!!.toSection(), Presets.byId("design")!!.toSection(),
             Presets.byId("devops")!!.toSection()))
         fun v(t: String, exp: String = "noExperience") = Vacancy("1", t, "ООО Ромашка", "2", "СПб", exp, "", null, null, "fullDay", listOf("ON_SITE"), null)
         assertEquals("Тестирование / QA", Classifier.classify(v("Junior QA engineer"), cfg, "Тестирование / QA"))
@@ -97,7 +97,7 @@ class PresetsAndMigrationTest {
     }
 
     @Test fun progressTotalFollowsSectionCount() {
-        val cfg = AppConfig(sections = (1..5).map { Presets.byId("qa")!!.toSection("QA $it") })
+        val cfg = sampleConfig(sections = (1..5).map { Presets.byId("qa")!!.toSection("QA $it") })
         val e = SearchEngine(cfg, { HttpResponse(200, "<div data-qa=\"vacancy-serp__no-results\"></div>") }, sleeper = {},
             now = { OffsetDateTime.parse("2026-11-09T12:00:00+03:00") })
         assertEquals(5 * 2 * 2 * 3, e.totalSteps())
@@ -111,8 +111,8 @@ class PresetsAndMigrationTest {
 
 class BackupTest {
     private val state = BackupState(
-        config = AppConfig(days = 7, areaId = "2554", cityName = "Колпино",
-            sections = AppConfig().sections + Presets.byId("qa")!!.toSection()),
+        config = sampleConfig(days = 7, areaId = "2554", cityName = "Колпино",
+            sections = sampleConfig().sections + Presets.byId("qa")!!.toSection()),
         darkTheme = true, onlyNew = true, backgroundEnabled = true, backgroundHours = 6, logging = true,
         seenIds = listOf("3", "1", "2"),
     )
@@ -138,7 +138,7 @@ class BackupTest {
 
     @Test fun importsPythonConfigJson() {
         val py = File("../../../config.json").takeIf { it.exists() }?.readText()
-            ?: AppConfig().toJson(withApp = false).toString()
+            ?: sampleConfig().toJson(withApp = false).toString()
         val s = Backup.parse(py)
         assertTrue(s.fromPythonConfig)
         assertEquals(3, s.config.sections.size)
@@ -191,7 +191,7 @@ class LogTest {
         val page = "<template id=\"HH-Lux-InitialState\">{\"vacancySearchResult\":{\"totalPages\":1,\"vacancies\":[" +
             "{\"vacancyId\":1,\"name\":\"Программист C++\",\"company\":{\"name\":\"Ромашка\"},\"area\":{\"@id\":2},\"workExperience\":\"noExperience\"}," +
             "{\"vacancyId\":2,\"name\":\"Программист\",\"company\":{\"name\":\"Ромашка\"},\"area\":{\"@id\":2},\"workExperience\":\"noExperience\"}]}}</template>"
-        val cfg = AppConfig(includeRemote = false, sections = listOf(DEFAULT_SECTIONS[0].copy(queries = listOf("программист"))))
+        val cfg = sampleConfig(includeRemote = false, sections = listOf(SAMPLE_SECTIONS[0].copy(queries = listOf("программист"))))
         SearchEngine(cfg, { HttpResponse(200, page) }, sleeper = {}, log = log).run(emptySet(), false)
         val t = log.export("")
         assertTrue(t.contains("https://hh.ru/search/vacancy?text=")); assertTrue(t.contains("HTTP 200"))

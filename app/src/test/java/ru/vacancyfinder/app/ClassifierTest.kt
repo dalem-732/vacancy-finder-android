@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ClassifierTest {
-    private val cfg = AppConfig()
+    private val cfg = sampleConfig()
     private fun vac(title: String, exp: String = "noExperience", employer: String = "ООО Ромашка",
                     area: String = "2", remote: Boolean = false) = Vacancy(
         id = "1", name = title, employerName = employer, areaId = area, areaName = "",

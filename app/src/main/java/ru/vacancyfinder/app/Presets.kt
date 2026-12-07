@@ -15,9 +15,12 @@ data class SectionPreset(
 
 object Presets {
     private val JR = listOf("noExperience", "between1And3")
+    private val ANY = EXPERIENCE_NAMES.keys.toList()
 
     val ALL: List<SectionPreset> = listOf(
-        SectionPreset("dev", "Разработка", "development", DEFAULT_SECTIONS[0].queries, JR),
+        SectionPreset("dev", "Разработка (junior)", "development", listOf(
+            "программист OR разработчик OR developer",
+            "frontend OR backend OR fullstack OR фронтенд OR бэкенд"), JR),
         SectionPreset("frontend", "Frontend", "custom", listOf(
             "frontend OR фронтенд OR \"front-end\" OR React OR Vue OR Angular",
             "верстальщик OR \"HTML-верстальщик\" OR JavaScript OR TypeScript")),
@@ -28,8 +31,12 @@ object Presets {
         SectionPreset("mobile", "Мобильная разработка", "custom", listOf(
             "Android OR iOS OR Kotlin OR Swift OR Flutter OR \"React Native\"",
             "\"мобильный разработчик\" OR \"разработчик мобильных приложений\"")),
-        SectionPreset("ai", "Вайбкодинг и AI", "ai", DEFAULT_SECTIONS[1].queries, JR),
-        SectionPreset("devops", "DevOps, SRE и администрирование", "admin", DEFAULT_SECTIONS[2].queries, listOf("noExperience")),
+        SectionPreset("ai", "Вайбкодинг и AI", "ai", listOf(
+            "\"AI developer\" OR \"prompt engineer\" OR \"промпт инженер\" OR \"разработчик ИИ\"",
+            "low-code OR no-code OR n8n OR вайбкодинг"), JR),
+        SectionPreset("devops", "DevOps, SRE и администрирование", "admin", listOf(
+            "DevOps OR SRE OR Kubernetes OR \"CI/CD\"",
+            "\"системный администратор\" OR сисадмин OR \"сетевой инженер\""), listOf("noExperience")),
         SectionPreset("qa", "Тестирование / QA", "custom", listOf(
             "QA OR тестировщик OR \"инженер по тестированию\" OR \"специалист по тестированию\"",
             "\"QA automation\" OR AQA OR автотестировщик OR \"автоматизация тестирования\"")),

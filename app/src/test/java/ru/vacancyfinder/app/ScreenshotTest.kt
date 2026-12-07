@@ -63,4 +63,26 @@ class ScreenshotTest {
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         snap(a.window.decorView, "03-settings-sources.png", scrollTo = 700)
     }
+
+    @Test fun updateDialog() {
+        Assume.assumeTrue(dir != null); prepare(false)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val rel = ReleaseInfo("v1.3", "Версия 1.3", "## Что нового\n- Проверка обновлений из приложения\n- Пустые настройки при первой установке\n- Исправления поиска",
+            "https://github.com/${Updater.REPO}/releases/tag/v1.3", listOf(ReleaseAsset("vacancy-finder-1.3.apk", "https://example.invalid/a.apk", 1)))
+        val dlg = Updater.showDialog(a, rel)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val w = 1080; val h = 2340
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val root = a.window.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, h); root.draw(canvas)
+        canvas.drawColor(0x99000000.toInt())
+        val dv = dlg.window!!.decorView
+        val dw = w - 120
+        dv.measure(View.MeasureSpec.makeMeasureSpec(dw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
+        dv.layout(0, 0, dw, dv.measuredHeight)
+        canvas.save(); canvas.translate(60f, ((h - dv.measuredHeight) / 2).toFloat()); dv.draw(canvas); canvas.restore()
+        File(dir, "04-update-dialog.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

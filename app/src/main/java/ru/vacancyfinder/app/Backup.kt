@@ -37,6 +37,8 @@ object Backup {
             put("dark_theme", state.darkTheme); put("only_new", state.onlyNew)
             put("background_enabled", state.backgroundEnabled); put("background_hours", state.backgroundHours)
             put("logging", state.logging)
+            put("sources", JSONArray(state.config.sources)); put("keywords", JSONArray(state.config.keywords))
+            put("tg_channels", JSONArray(state.config.tgChannels)); put("unknown_experience", state.config.unknownExperience)
         })
         state.seenIds?.let { o.put("seen_ids", JSONArray(it.sorted())) }
         return o.toString(2)
@@ -70,6 +72,11 @@ object Backup {
                 if (Presets.byId(id) != null) s.copy(preset = id) else s
             })
         }
+        fun strings(key: String) = app.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
+        strings("sources")?.let { config = config.copy(sources = it) }
+        strings("keywords")?.let { config = config.copy(keywords = it) }
+        strings("tg_channels")?.let { config = config.copy(tgChannels = it) }
+        if (app.has("unknown_experience")) config = config.copy(unknownExperience = app.optBoolean("unknown_experience", true))
         try { config.validate() } catch (e: IllegalArgumentException) { bad("Ошибка в файле. ${e.message}") }
         val hours = app.optInt("background_hours", 4)
         val seen = root.optJSONArray("seen_ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
@@ -87,7 +94,7 @@ object Backup {
 
     fun summary(s: BackupState): String = buildString {
         if (s.fromPythonConfig) append("Файл config.json Python-скрипта.\n")
-        append("Регион: ${s.config.cityName} (ID ${s.config.areaId})")
+        append(if (s.config.areaId.isEmpty()) "Регион: не выбран (только удалёнка)" else "Регион: ${s.config.cityName} (ID ${s.config.areaId})")
         append(if (s.config.includeRemote) " + удалёнка\n" else "\n")
         append("Свежесть: ${s.config.days} дн., страниц: ${s.config.maxPages}\n")
         append("Источники: ${s.config.sources.joinToString(", ") { SourceCatalog.title(it) }}\n")

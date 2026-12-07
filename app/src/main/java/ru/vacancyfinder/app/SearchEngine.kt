@@ -129,7 +129,7 @@ class SearchEngine(
 
     /** Скоупы как в main(): любая удалёнка + все форматы в регионе. */
     fun scopes(): List<Pair<String, String>> =
-        (if (config.includeRemote) listOf("work_format" to "REMOTE") else emptyList()) + listOf("area" to config.areaId)
+        (if (config.includeRemote) listOf("work_format" to "REMOTE") else emptyList()) + (if (config.areaId.isNotEmpty()) listOf("area" to config.areaId) else emptyList())
 
     fun totalSteps(): Int = config.sections.sumOf { it.queries.size } * scopes().size * config.maxPages
 
@@ -139,6 +139,7 @@ class SearchEngine(
         progress: (done: Int, total: Int, message: String) -> Unit = { _, _, _ -> },
         cancelled: () -> Boolean = { false },
     ): SearchOutcome {
+        if (!config.isConfigured) return SearchOutcome(emptyList(), NOT_CONFIGURED, now(), 0)
         val start = now()
         val cutoff = start.minusDays(config.days.toLong())
         val found = LinkedHashMap<String, FoundVacancy>()

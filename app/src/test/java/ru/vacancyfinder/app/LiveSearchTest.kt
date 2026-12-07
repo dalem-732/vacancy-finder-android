@@ -25,7 +25,7 @@ class LiveSearchTest {
         Assume.assumeTrue(System.getenv("LIVE_SEARCH") == "1")
         val logDir = Files.createTempDirectory("live").toFile()
         val log = AppLog(logDir).apply { enabled = true }
-        val cfg = System.getenv("LIVE_SOURCES")?.let { AppConfig(sources = it.split(',')) } ?: AppConfig()
+        val cfg = System.getenv("LIVE_SOURCES")?.let { sampleConfig(sources = it.split(',')) } ?: sampleConfig()
         val out = MultiSearch(cfg, log = log).run(emptySet(), false,
             progress = { d, t, m -> if (d % 10 == 0) println("[$d/$t] $m") })
         val report = buildString {

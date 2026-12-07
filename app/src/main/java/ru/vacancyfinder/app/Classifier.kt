@@ -102,7 +102,7 @@ object Classifier {
         val junior = matches(JUNIOR, title) || v.levelJunior
         val intern = matches(INTERN, title)
         val remote = v.isRemote
-        val spb = (v.areaId ?: "None") == config.areaId
+        val spb = config.areaId.isNotEmpty() && (v.areaId ?: "None") == config.areaId
         if (remote && !config.includeRemote) return null to "удалёнка выключена в настройках"
         if (!remote && !spb) return null to "не удалённо и не в регионе ${config.areaId} (регион ${v.areaId})"
         val hands = matches(HANDS, title)

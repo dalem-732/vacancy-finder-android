@@ -28,8 +28,8 @@ class NetworkRetryTest {
         }
     }
 
-    private fun cfg(vararg queries: String) = AppConfig(includeRemote = false,
-        sections = listOf(DEFAULT_SECTIONS[0].copy(queries = queries.toList())))
+    private fun cfg(vararg queries: String) = sampleConfig(includeRemote = false,
+        sections = listOf(SAMPLE_SECTIONS[0].copy(queries = queries.toList())))
 
     @Test fun retriesThenSucceeds() {
         val sleeps = mutableListOf<Long>()
@@ -82,7 +82,7 @@ class NetworkRetryTest {
 
 class ExcludeWordsTest {
     @Test fun defaultsKeepOneC() {
-        val d = AppConfig().excludeTitleWords
+        val d = sampleConfig().excludeTitleWords
         assertTrue(d.containsAll(listOf("c", "c++", "с++", "c/c++", "си", "1С", "1C")))
     }
 
@@ -112,7 +112,7 @@ class ExcludeWordsTest {
     }
 
     @Test fun defaultConfigExcludesOneCTitles() {
-        val c = AppConfig()
+        val c = sampleConfig()
         val v = { t: String -> Vacancy(id = "1", name = t, employerName = "ООО Ромашка", areaId = "2", areaName = "Санкт-Петербург",
             experienceId = "noExperience", experienceName = "Нет опыта", salary = null, salaryDisplay = null,
             scheduleId = "fullDay", workFormats = listOf("ON_SITE"), publishedAt = "2026-11-08T10:00:00+03:00") }
@@ -122,11 +122,11 @@ class ExcludeWordsTest {
     }
 
     @Test fun migrationAddsOneCOnce() {
-        val old = AppConfig(excludeTitleWords = listOf("c", "си"))
+        val old = sampleConfig(excludeTitleWords = listOf("c", "си"))
         val m = old.withOneCExcluded()
         assertEquals(listOf("c", "си", "1С", "1C"), m.excludeTitleWords)
         assertEquals(m, m.withOneCExcluded())
-        val lowerOnly = AppConfig(excludeTitleWords = listOf("1с"))
+        val lowerOnly = sampleConfig(excludeTitleWords = listOf("1с"))
         assertEquals(listOf("1с", "1C"), lowerOnly.withOneCExcluded().excludeTitleWords)
     }
 }

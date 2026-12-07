@@ -126,6 +126,8 @@ class MainActivity : Activity(), SearchRunner.Listener {
     override fun onResume() {
         super.onResume()
         if (AppTheme.isDark(this) != appliedDark) { recreate(); return }
+        Updater.resumePendingInstall(this)
+        Updater.checkOnStart(this)
         SearchRunner.listener = this
         if (SearchRunner.isRunning) {
             setRunning(true)
@@ -145,11 +147,15 @@ class MainActivity : Activity(), SearchRunner.Listener {
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
         AppTheme.addToggle(this, menu)
+        menu.add(0, MENU_UPDATES, 100, "Проверить обновления")
         return true
     }
 
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean =
-        AppTheme.handle(this, item) || super.onOptionsItemSelected(item)
+        if (item.itemId == MENU_UPDATES) { Updater.check(this, manual = true); true }
+        else AppTheme.handle(this, item) || super.onOptionsItemSelected(item)
+
+    private companion object { const val MENU_UPDATES = 0x5150 }
 
     private fun setRunning(r: Boolean) {
         findBtn.isEnabled = !r
@@ -158,6 +164,11 @@ class MainActivity : Activity(), SearchRunner.Listener {
     }
 
     private fun startSearch() {
+        if (!store.config.isConfigured) {
+            Toast.makeText(this, "Сначала настройте поиск: добавьте раздел", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return
+        }
         if (!SearchRunner.start(this)) {
             Toast.makeText(this, "Поиск уже идёт (возможно, фоновая проверка). Попробуйте через минуту.", Toast.LENGTH_LONG).show()
             return
@@ -188,7 +199,10 @@ class MainActivity : Activity(), SearchRunner.Listener {
 
     private fun render(o: SearchOutcome?) {
         list.removeAllViews()
-        if (o == null) { summary.text = "Нажмите «Найти», чтобы собрать вакансии."; return }
+        if (o == null) {
+            summary.text = if (store.config.isConfigured) "Нажмите «Найти», чтобы собрать вакансии." else NOT_CONFIGURED
+            return
+        }
         val newCount = o.items.count { it.isNew }
         summary.text = "Собрано: ${fmtDate(o.generatedAt.toString())}. Найдено: ${o.items.size}, новых: $newCount." +
             (if (o.sourceNotes.isNotEmpty()) "\n" + o.sourceNotes.joinToString("\n") { "• $it" } else "") +

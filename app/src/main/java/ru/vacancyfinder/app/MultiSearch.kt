@@ -57,6 +57,7 @@ class MultiSearch(
         progress: (done: Int, total: Int, message: String) -> Unit = { _, _, _ -> },
         cancelled: () -> Boolean = { false },
     ): SearchOutcome {
+        if (!config.isConfigured) return SearchOutcome(emptyList(), NOT_CONFIGURED, now(), 0)
         val start = now()
         val cutoff = start.minusDays(config.days.toLong())
         val found = LinkedHashMap<String, FoundVacancy>()

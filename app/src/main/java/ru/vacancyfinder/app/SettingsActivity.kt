@@ -153,7 +153,7 @@ class SettingsActivity : Activity() {
             }
             hint(info.note)
         }
-        keywords = field("Ключевые слова для Habr, GeekJob, Труд всем, rabota.ru, SuperJob (по одному в строке)", c.keywords.joinToString("\n"), lines = 8)
+        keywords = field("Ключевые слова для Habr, GeekJob, Труд всем, rabota.ru, SuperJob (по одному в строке; пусто — слова из запросов разделов)", c.keywords.joinToString("\n"), lines = 8)
         hint("На этих сайтах нет синтаксиса OR, поэтому ищем по простым словам, а раздел определяется по названию вакансии — по тем же правилам, что и для hh.ru.")
         tgChannels = field("Telegram-каналы (по одному в строке: имя, @имя или ссылка t.me)", c.tgChannels.joinToString("\n"), lines = 8)
         unknownExp = Switch(this).apply {
@@ -262,7 +262,7 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         button("▲ Выше", row, weight = true) { moveSection(i, -1) }.apply { isEnabled = i > 0 }
         button("▼ Ниже", row, weight = true) { moveSection(i, 1) }.apply { isEnabled = i < count - 1 }
-        button("Удалить", row, weight = true) { deleteSection(i) }.apply { isEnabled = count > 1 }
+        button("Удалить", row, weight = true) { deleteSection(i) }
         form.addView(row)
     }
 
@@ -333,7 +333,6 @@ class SettingsActivity : Activity() {
 
     private fun deleteSection(i: Int) {
         val d0 = draft()
-        if (d0.sections.size <= 1) { toast("Нужен хотя бы один раздел"); return }
         AlertDialog.Builder(this).setMessage("Удалить раздел «${d0.sections[i].name}»?")
             .setPositiveButton("Удалить") { _, _ -> rebuild(d0.copy(sections = d0.sections.filterIndexed { j, _ -> j != i })) }
             .setNegativeButton("Отмена", null).show()
@@ -345,7 +344,7 @@ class SettingsActivity : Activity() {
         val id = area.text.toString().trim()
         val a = if (id.isEmpty()) null else AreaIndex.get(this).byId(id)
         regionInfo.text = when {
-            id.isEmpty() -> "ID не задан — выберите регион из подсказок"
+            id.isEmpty() -> "Регион не выбран — ищем только удалённые вакансии. Выберите город из подсказок, чтобы искать и офисные."
             a == null -> "ID $id нет во встроенном справочнике (может быть, это новый регион hh.ru)"
             else -> "ID $id — ${a.display}" + if (a.country != a.name && a.country != a.parent) ", ${a.country}" else ""
         }

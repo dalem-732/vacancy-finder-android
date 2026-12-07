@@ -1,0 +1,20 @@
+# Сборка и кэши
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.idsig
+# Локальные файлы
+local.properties
+.idea/
+*.iml
+.DS_Store
+# Подпись: ключи и пароли не коммитить
+keystore.properties
+keystore/
+*.keystore
+*.jks

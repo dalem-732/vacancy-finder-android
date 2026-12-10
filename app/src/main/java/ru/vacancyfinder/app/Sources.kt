@@ -23,12 +23,32 @@ object SourceCatalog {
         Info("trudvsem", "Труд всем", "Открытое API портала «Работа России» (opendata.trudvsem.ru)."),
         Info("rabota", "rabota.ru", "Публичная выдача rabota.ru (разметка schema.org). Бывает 403 — тогда источник пропускается."),
         Info("superjob", "SuperJob", "Публичная выдача superjob.ru. Часто просит «Вы не робот?» — тогда источник пропускается без обхода."),
+        Info("youngjunior", "Young&Junior", "youngjunior.ru — вакансии для джунов и стажёров: разделы JavaScript, Backend, Fullstack, Python, DevOps, AI и другие по ключевым словам."),
+        Info("careerspace", "Careerspace", "Открытый JSON careerspace.app: IT-вакансии и стажировки (последние 100)."),
+        Info("remotejob", "remote-job.ru", "Удалённая работа по ключевым словам (без опыта и 1–3 года); дата берётся со страницы вакансии, не больше 20 страниц за поиск."),
+        Info("hirehi", "HireHi", "hirehi.ru — Junior и стажировки в разработке и DevOps/администрировании (в т. ч. зарубежные — отбор по региону и удалёнке)."),
+        Info("yandex", "Яндекс (карьера)", "Открытый JSON yandex.ru/jobs: вакансии уровней «стажёр» и «junior»."),
+        Info("vk", "VK (карьера)", "Открытый JSON team.vk.company: все открытые вакансии VK. Дату сайт не показывает — вакансия считается открытой сейчас."),
+        Info("avito", "Авито (карьера)", "Список вакансий career.avito.com. Дату сайт не показывает — вакансия считается открытой сейчас."),
         Info("telegram", "Telegram-каналы", "Публичные каналы через t.me/s/…: вход в Telegram не нужен."),
     )
+    /** Источники версий 1.0–1.3: всё, чего нет в этом списке, при обновлении включается автоматически (один раз). */
+    val V13 = setOf("hh", "habr", "getmatch", "geekjob", "trudvsem", "rabota", "superjob", "telegram")
     val IDS: Set<String> = ALL.map { it.id }.toSet()
     val DEFAULT_ON: List<String> = ALL.map { it.id }
-    val KEYWORD_SOURCES = setOf("habr", "geekjob", "trudvsem", "rabota", "superjob")
+    val KEYWORD_SOURCES = setOf("habr", "geekjob", "trudvsem", "rabota", "superjob", "remotejob")
     fun title(id: String): String = ALL.firstOrNull { it.id == id }?.title ?: id
+
+    /**
+     * Сохранённый список источников + источники, которых не было в известном на момент сохранения списке
+     * (known; у настроек до 1.4 его нет — тогда V13). Так новые сайты включаются у тех, кто обновился,
+     * но выключенные пользователем позже не включаются снова.
+     */
+    fun migrate(saved: List<String>, known: Collection<String>?): List<String> {
+        val k = known?.toSet() ?: V13
+        val added = ALL.map { it.id }.filter { it !in k && it != "telegram" }
+        return (saved.filter { it in IDS } + added).distinct()
+    }
 }
 
 /** Один HTTP-запрос к источнику. extra — служебные пометки (например, страница вакансии). */
@@ -47,6 +67,8 @@ abstract class Source(val id: String) {
     open val maxFollowUps: Int = 0
     /** Максимум запросов за поиск (медленные API). */
     open val maxRequests: Int = Int.MAX_VALUE
+    /** Сайт не показывает дату публикации (страницы вакансий компаний): вакансия считается открытой сейчас. */
+    open val undated: Boolean = false
     /** Текст, если до сайта не удалось достучаться (в сводке по источникам). */
     open val unreachableNote: String get() = "$title недоступен (нет соединения) — источник пропущен."
 
@@ -115,13 +137,13 @@ internal fun buildVacancy(
     )
 }
 
-private fun years(n: Int): String = when {
+internal fun years(n: Int): String = when {
     n <= 0 -> "noExperience"; n < 3 -> "between1And3"; n < 6 -> "between3And6"; else -> "moreThan6"
 }
 
-private fun JSONObject.str(key: String): String = if (has(key) && !isNull(key)) opt(key).toString() else ""
+internal fun JSONObject.str(key: String): String = if (has(key) && !isNull(key)) opt(key).toString() else ""
 
-private fun money(from: Any?, to: Any?, cur: String): String {
+internal fun money(from: Any?, to: Any?, cur: String): String {
     fun n(x: Any?): Long? = when (x) { is Number -> x.toLong(); is String -> x.toDoubleOrNull()?.toLong(); else -> null }
     fun f(v: Long) = String.format(java.util.Locale.US, "%,d", v).replace(',', ' ')
     val lo = n(from)?.takeIf { it > 0 }; val hi = n(to)?.takeIf { it > 0 }
@@ -402,11 +424,13 @@ class SuperJobSource : Source("superjob") {
         return out
     }
 
-    private fun titleLooksRelevant(name: String, c: AppConfig): Boolean {
-        val probe = Vacancy(id = "", name = name, employerName = "x", areaId = c.areaId, areaName = "", experienceId = "noExperience",
-            experienceName = "", salary = null, salaryDisplay = null, scheduleId = "remote", workFormats = listOf("REMOTE"), publishedAt = null)
-        return Classifier.decideByTerms(probe, c.copy(excludedEmployers = emptyList(), includeRemote = true)).first != null
-    }
+}
+
+/** Название подходит под какой-нибудь раздел (без учёта опыта, региона и работодателя) — стоит открыть страницу вакансии. */
+internal fun titleLooksRelevant(name: String, c: AppConfig): Boolean {
+    val probe = Vacancy(id = "", name = name, employerName = "x", areaId = c.areaId, areaName = "", experienceId = "noExperience",
+        experienceName = "", salary = null, salaryDisplay = null, scheduleId = "remote", workFormats = listOf("REMOTE"), publishedAt = null)
+    return Classifier.decideByTerms(probe, c.copy(excludedEmployers = emptyList(), includeRemote = true)).first != null
 }
 
 // ---------------------------------------------------------------- Telegram
@@ -465,5 +489,9 @@ class TelegramSource : Source("telegram") {
 }
 
 object Sources {
-    fun all(): List<Source> = listOf(HabrSource(), GetmatchSource(), GeekJobSource(), TrudvsemSource(), RabotaSource(), SuperJobSource(), TelegramSource())
+    fun all(): List<Source> = listOf(
+        HabrSource(), GetmatchSource(), GeekJobSource(), TrudvsemSource(), RabotaSource(), SuperJobSource(),
+        YoungJuniorSource(), CareerspaceSource(), RemoteJobSource(), HireHiSource(), YandexJobsSource(), VkJobsSource(), AvitoCareerSource(),
+        TelegramSource(),
+    )
 }

@@ -67,6 +67,8 @@ data class AppConfig(
         if (withApp) {
             put("sources", JSONArray(sources)); put("keywords", JSONArray(keywords))
             put("tg_channels", JSONArray(tgChannels)); put("unknown_experience", unknownExperience)
+            // 1.4: какие источники приложение знало при сохранении — новые сайты из следующих версий включатся один раз.
+            put("known_sources", JSONArray(SourceCatalog.ALL.map { it.id }))
             if (tgChannelInfo.isNotEmpty()) put("tg_channel_info", TgChannels.toJson(tgChannelList()))
         }
     }
@@ -133,7 +135,8 @@ data class AppConfig(
                 includeTitleWords = list(o, "include_title_words", d.includeTitleWords),
                 excludeTitleWords = list(o, "exclude_title_words", d.excludeTitleWords),
                 sections = secs,
-                sources = list(o, "sources", d.sources).filter { it in SourceCatalog.IDS }.distinct().ifEmpty { d.sources },
+                sources = (if (o.has("sources")) SourceCatalog.migrate(list(o, "sources", d.sources), o.optJSONArray("known_sources")?.let { list(o, "known_sources", emptyList()) })
+                    else d.sources).filter { it in SourceCatalog.IDS }.distinct().ifEmpty { d.sources },
                 keywords = list(o, "keywords", d.keywords),
                 tgChannels = list(o, "tg_channels", d.tgChannels).map { normalizeChannel(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
                 unknownExperience = o.optBoolean("unknown_experience", d.unknownExperience),

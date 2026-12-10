@@ -38,6 +38,7 @@ object Backup {
             put("background_enabled", state.backgroundEnabled); put("background_hours", state.backgroundHours)
             put("logging", state.logging)
             put("sources", JSONArray(state.config.sources)); put("keywords", JSONArray(state.config.keywords))
+            put("known_sources", JSONArray(SourceCatalog.ALL.map { it.id }))
             put("tg_channels", JSONArray(state.config.tgChannels)); put("unknown_experience", state.config.unknownExperience)
             // 1.3: выключатели и сведения о каналах (название, аватар, последний пост, итог проверки).
             if (state.config.tgChannelInfo.isNotEmpty()) put("tg_channel_info", TgChannels.toJson(state.config.tgChannelList()))
@@ -75,7 +76,7 @@ object Backup {
             })
         }
         fun strings(key: String) = app.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
-        strings("sources")?.let { config = config.copy(sources = it) }
+        strings("sources")?.let { config = config.copy(sources = SourceCatalog.migrate(it, strings("known_sources"))) }
         strings("keywords")?.let { config = config.copy(keywords = it) }
         strings("tg_channels")?.let { l -> config = config.copy(tgChannels = l.map { AppConfig.normalizeChannel(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }) }
         app.optJSONArray("tg_channel_info")?.let { config = config.copy(tgChannelInfo = TgChannels.fromJson(it)) }

@@ -383,7 +383,7 @@ class TgChannelsActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0) }
         box.addView(TextView(this).apply {
             text = "Публичные каналы с вакансиями для джунов, стажёров и по направлениям. Снимите галочки с лишних. " +
-                "Проверены 08.12.2026: у всех есть публичная лента и свежие посты."
+                "Проверены 08.12.2026 и 10.12.2026: у всех есть публичная лента и свежие посты. Каналы, которые уже в списке, отмечены."
             textSize = 13f; setTextColor(pal.muted); setPadding(0, 0, 0, dp(6))
         })
         val checks = TgChannels.STARTER.map { s ->

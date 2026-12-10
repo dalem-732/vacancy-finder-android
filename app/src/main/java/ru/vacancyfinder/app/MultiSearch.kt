@@ -157,6 +157,10 @@ class MultiSearch(
         return SearchOutcome(items, warning, start, requests, netSkipped, notes, tgStats)
     }
 
+    companion object {
+        const val UNDATED_NOTE = "дата не указана на сайте компании — вакансия сейчас открыта"
+    }
+
     private fun consider(
         v: Vacancy, src: Source, seen: Set<String>, onlyNew: Boolean, start: OffsetDateTime, cutoff: OffsetDateTime,
         found: MutableMap<String, FoundVacancy>, dups: MutableMap<String, String>,
@@ -164,13 +168,15 @@ class MultiSearch(
         val key = "${src.id}:${v.id}"
         val (sec, reason) = Classifier.decideByTerms(v, config)
         val published = SearchEngine.parseDate(v.publishedAt)
+        // Страницы вакансий компаний (VK, Авито) не показывают дату: вакансия открыта сейчас, повторы убирает «только новые».
+        val undated = published == null && src.undated
         val dk = dupKey(v.name, v.employerName ?: "")
         val skip = when {
             key in found -> "уже найдена"
             sec == null -> reason
             v.employerName.isNullOrEmpty() -> "не указан работодатель"
-            published == null -> "нет даты публикации"
-            published.isBefore(cutoff) || published.isAfter(start.plusHours(12)) -> "дата ${v.publishedAt} вне окна ${config.days} дн."
+            published == null && !undated -> "нет даты публикации"
+            published != null && (published.isBefore(cutoff) || published.isAfter(start.plusHours(12))) -> "дата ${v.publishedAt} вне окна ${config.days} дн."
             onlyNew && key in seen -> "уже показана раньше"
             dk in dups -> "дубль: уже есть с сайта ${dups[dk]}"
             else -> null
@@ -182,8 +188,8 @@ class MultiSearch(
         val f = FoundVacancy(
             id = key, section = sec!!, title = v.name, employer = v.employerName!!,
             salary = v.salaryDisplay ?: Classifier.salaryText(v.salary), location = loc, experience = v.experienceName,
-            url = v.url, publishedAt = published!!.withOffsetSameInstant(HhParser.MSK).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
-            dateNote = "", isNew = key !in seen, source = src.id,
+            url = v.url, publishedAt = published?.withOffsetSameInstant(HhParser.MSK)?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) ?: "",
+            dateNote = if (published == null) UNDATED_NOTE else "", isNew = key !in seen, source = src.id,
         )
         found[key] = f
         return f

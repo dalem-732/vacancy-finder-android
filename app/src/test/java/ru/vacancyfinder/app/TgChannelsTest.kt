@@ -72,7 +72,7 @@ class TgChannelsLogicTest {
         assertTrue(AppConfig().tgChannels.isEmpty())
         assertTrue(AppConfig().tgChannelInfo.isEmpty())
         assertFalse(AppConfig().toJson().has("tg_channel_info"))
-        assertTrue(TgChannels.STARTER.size in 10..20)
+        assertTrue(TgChannels.STARTER.size in 10..TgChannels.LIMIT)
         assertEquals(TgChannels.STARTER.size, TgChannels.STARTER.map { it.name.lowercase() }.toSet().size)
         TgChannels.STARTER.forEach { assertTrue(it.name, AppConfig.TG_NAME.matches(it.name)) }
     }

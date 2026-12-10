@@ -181,7 +181,7 @@ object TgChannels {
 
     /**
      * Публичные русскоязычные каналы с вакансиями для начинающих и по направлениям.
-     * Проверены 08.12.2026 через https://t.me/s/<канал>: у всех есть лента и свежие посты.
+     * Проверены 08.12.2026 (первые 20) и 10.12.2026 (ещё 12) через https://t.me/s/<канал>: у всех есть лента и свежие посты.
      * Подборка выключена по умолчанию — добавляется только кнопкой «Добавить подборку для старта».
      */
     val STARTER = listOf(
@@ -205,6 +205,19 @@ object TgChannels {
         Starter("sysadmin_jobs", "sysadmin_jobs", "системное администрирование"),
         Starter("sysadmins_jobs", "SysAdmin_jobs", "системное администрирование"),
         Starter("remoteit", "Remote IT (Inflow)", "удалённая работа в IT"),
+        // 1.4: ещё 12 каналов (проверены через t.me/s/ 10.12.2026 — живые, с постами-вакансиями).
+        Starter("it_interns", "IT - стажировки и обучение", "стажировки"),
+        Starter("myitjob", "IT Стажировки", "стажировки, без опыта"),
+        Starter("remotejun", "Remote Junior (INFLOW)", "джуниоры, удалёнка"),
+        Starter("progjob", "Работа для программистов", "разработка"),
+        Starter("jsdevjob", "Javascript jobs", "frontend, JavaScript, React, Vue"),
+        Starter("rabotafrontend", "FrontEnd Работа", "frontend"),
+        Starter("pythonrabota", "Python работа", "Python"),
+        Starter("DevOpsSRE_Jobs", "DevOps/SRE_Jobs", "DevOps, SRE"),
+        Starter("getitrussia", "Get IT", "IT-вакансии"),
+        Starter("geekjobs", "Job in IT&Digital", "IT и digital"),
+        Starter("careerspace", "careerspace", "вакансии и стажировки"),
+        Starter("remocate", "Remocate", "удалёнка и релокация"),
     )
 }
 

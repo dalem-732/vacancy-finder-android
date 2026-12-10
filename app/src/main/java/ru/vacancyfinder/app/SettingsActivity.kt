@@ -154,7 +154,7 @@ class SettingsActivity : Activity() {
             }
             hint(info.note)
         }
-        keywords = field("Ключевые слова для Habr, GeekJob, Труд всем, rabota.ru, SuperJob (по одному в строке; пусто — слова из запросов разделов)", c.keywords.joinToString("\n"), lines = 8)
+        keywords = field("Ключевые слова для Habr, GeekJob, Труд всем, rabota.ru, SuperJob, remote-job.ru (по одному в строке; пусто — слова из запросов разделов)", c.keywords.joinToString("\n"), lines = 8)
         hint("На этих сайтах нет синтаксиса OR, поэтому ищем по простым словам, а раздел определяется по названию вакансии — по тем же правилам, что и для hh.ru.")
         tgButton = button(tgButtonText(store.config)) { startActivity(Intent(this, TgChannelsActivity::class.java)) }.apply { isAllCaps = false }
         hint("Список каналов, выключатели, проверка каналов и подборка для старта. Изменения на экране каналов сохраняются сразу.")
